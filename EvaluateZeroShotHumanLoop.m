@@ -258,12 +258,33 @@ function visualizeExamples(manualGT, predictedGT, diceScores, numExamples)
         mask = sam_base_names == gt_filename_norm;
         i_sam = find(mask, 1);
         sam_sample = predictedGT.LabelData{i_sam,1};
+
+        % Load manual and predicted label structures
         tmp_gt = load(gt_sample);
         gt_labels = tmp_gt.labels;
-        manualMask = logical(gt_labels == 1);
         tmp_sam = load(sam_sample);
         sam_labels = tmp_sam.labels;
+
+        % Convert to logical masks
+        manualMask = logical(gt_labels == 1);
         predictedMask = logical(sam_labels == 1);
+
+        % If original images are right - lateral oblique (mdb068rl_img_processed),
+        % apply imrotate(...,-90) to both image and masks before visualization.
+        % If original name of image are left - lateral oblique
+        % (mdb247ll_img_processed), then flip image and rotate -90
+        if contains(gt_name, "ll")
+            % flip left-right then rotate
+            manualMask = fliplr(manualMask);
+            predictedMask = fliplr(predictedMask);
+        end
+        % Rotate masks to match orientation of rotated original images
+        manualMask = imrotate(manualMask, -90);
+        predictedMask = imrotate(predictedMask, -90);
+
+        % If masks were logical, imrotate returns double; convert back
+        manualMask = manualMask > 0.5;
+        predictedMask = predictedMask > 0.5;
 
         % Create overlay (RGB)
         overlay = zeros([size(manualMask), 3]);
@@ -272,13 +293,10 @@ function visualizeExamples(manualGT, predictedGT, diceScores, numExamples)
 
         ax = subplot(1, 3, i);
         imshow(overlay, 'Parent', ax);
-        hold(ax, 'on');
-
+        
         % Create invisible legend entries (colored rectangles)
-        % Use small patches placed off-canvas so they don't obscure image
         p1 = patch(ax, 'XData', -10, 'YData', -10, 'FaceColor', [1 0 0], 'EdgeColor', 'none');
         p2 = patch(ax, 'XData', -10, 'YData', -10, 'FaceColor', [0 1 0], 'EdgeColor', 'none');
-        % Make sure they appear in legend
         p1.DisplayName = 'Manual (Red)';
         p2.DisplayName = 'MedSAM (Green)';
         p1.Annotation.LegendInformation.IconDisplayStyle = 'on';
@@ -293,9 +311,12 @@ function visualizeExamples(manualGT, predictedGT, diceScores, numExamples)
             caseType = 'Best';
         end
 
-        title(ax, sprintf('%s Case (Image %d)\nDice: %.3f', caseType, idx, diceScores(idx)));
+        % title(ax, sprintf('%s Case (Image %d)\nDice: %.3f', caseType, idx, diceScores(idx))); % shows idx case
+        % If gt_filelename_norm is a string or char vector:
+        displayName = erase(gt_filename_norm, "_img_processed");
+        title(ax, sprintf('%s %s\nDice: %.3f', caseType, displayName, diceScores(idx)), 'Interpreter', 'none');
+
         legend(ax, [p1 p2], 'Location', 'best');
-        hold(ax, 'off');
     end
 
     sgtitle('Segmentation Comparison Examples');
